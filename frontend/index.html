@@ -1,93 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CyberForge — Security Investigations</title>
-<meta name="description" content="CyberForge security operations dashboard">
-<link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/cyber-background.css">
-<link rel="stylesheet" href="css/workspace.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <title>Overview · CyberForge</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="Inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/workspace.css">
+  <script type="module" src="dashboard.js"></script>
 </head>
 <body>
-<div class="cyber-bg-layer" aria-hidden="true"><span class="cyber-node n1"></span><span class="cyber-node n2"></span><span class="cyber-node n3"></span><span class="cyber-node n4"></span><span class="cyber-node n5"></span><span class="cyber-signal s1"></span><span class="cyber-signal s2"></span><span class="cyber-signal s3"></span><span class="cyber-data d1">AUTH  01 7F A2
-TCP   44 0C 91</span><span class="cyber-data d2">HOST  ·  PROCESS
-NETWORK  ·  AUTH</span><span class="cyber-data d3">EVIDENCE → CORRELATION → RISK</span></div>
+  <main id="main" tabindex="-1">
+    <header class="heading">
+      <div><h1 id="page-title">Security overview</h1><p id="intro"></p></div>
+      <div class="actions">
+        <button id="ingest" data-icon="collect">Collect logs</button>
+        <button id="new" class="primary" data-icon="plus">Investigate IP</button>
+      </div>
+    </header>
 
-<a class="skip-link" href="#main-content">Skip to content</a>
-<canvas id="emberCanvas" aria-hidden="true"></canvas>
-<div class="reticle" id="reticle" aria-hidden="true"><span class="reticle-ring"></span><span class="reticle-dot"></span></div>
+    <section id="overview" aria-label="Security overview">
+      <div id="metrics" class="metrics"></div>
+      <div class="charts">
+        <article class="panel activity">
+          <div class="panel-head">
+            <h2>Event activity</h2>
+            <select id="range" aria-label="Event activity time range">
+              <option value="10">10 minutes</option><option value="60">1 hour</option>
+              <option value="1440">24 hours</option><option value="10080">7 days</option>
+            </select>
+          </div>
+          <div id="plot"></div>
+          <div id="chart-caption" class="caption"></div>
+        </article>
+        <article class="panel distribution">
+          <div class="panel-head"><h2>Severity distribution</h2></div>
+          <div id="breakdown"></div>
+          <div class="caption" id="dist-caption"></div>
+        </article>
+      </div>
+    </section>
 
-<nav class="topnav" aria-label="Primary">
-  <a class="brand" href="index.html">
-    <div class="mark"></div>
-    <div class="brand-text">
-      <h1>CYBERFORGE</h1>
-      <div class="tagline">Security Operations</div>
-    </div>
-  </a>
-  <div class="nav-links">
-    <a href="index.html" class="active">Dashboard</a>
-    <a href="#active">Active</a>
-    <a href="#resolved">Resolved</a>
-    <a href="tutorial.html">How It Works</a>
-  </div>
-  <div class="nav-right">
-    <div class="status-pill"><span class="dot"></span><span id="mode">CONNECTING</span></div>
-  </div>
-  <button class="btn" id="logout" hidden>Sign out</button>
-</nav>
-<dialog class="plate" id="login">
-  <form id="signin">
-    <h2>Analyst sign-in</h2>
-    <label for="key">CyberForge API key</label>
-    <input id="key" class="search-input" type="password" autocomplete="current-password" required>
-    <button class="investigate-btn">Sign in</button>
-    <p role="alert" id="login-error"></p>
-  </form>
-</dialog>
-<div class="notice" id="notice" role="alert"></div>
+    <section class="panel" id="events">
+      <header class="panel-head">
+        <h2 id="events-title">Recent events</h2>
+        <div class="actions">
+          <label class="search"><span data-icon="search"></span><input id="event-search" type="search" placeholder="Search events…" maxlength="128" aria-label="Search security events"></label>
+          <a class="link" href="#live" id="view-all">View all <span data-icon="arrow"></span></a>
+          <button id="pause" hidden>Pause updates</button>
+        </div>
+      </header>
+      <div id="filters" class="filters" hidden>
+        <select id="severity" aria-label="Severity"></select>
+        <select id="type" aria-label="Event type"></select>
+        <select id="host" aria-label="Source host"></select>
+        <button class="quiet" id="clear">Clear filters</button>
+      </div>
+      <div id="recent"></div>
+      <div id="pagination" class="pagination" hidden>
+        <small id="page-info"></small>
+        <div class="actions">
+          <button class="square" data-icon="left" id="prev-page" aria-label="Previous page"></button>
+          <button class="square" data-icon="right" id="next-page" aria-label="Next page"></button>
+        </div>
+      </div>
+    </section>
 
-<main id="main-content">
-  <section class="stats-row" aria-label="Summary metrics" style="margin-bottom:0;padding-top:0;">
-    <div class="stat-card"><div class="stat-value accent" id="stat-open">0</div><div class="stat-label">Open Incidents</div></div>
-    <div class="stat-card"><div class="stat-value" id="stat-risk">--</div><div class="stat-label">Avg. Risk Score</div></div>
-    <div class="stat-card"><div class="stat-value ok" id="stat-resolved">0</div><div class="stat-label">Resolved</div></div>
-    <div class="stat-card"><div class="stat-value ok"><span id="stat-events">—</span></div><div class="stat-label">Security events</div></div>
-  </section>
-  <section class="plate collection">
-    <div class="plate-head"><h2>System monitoring</h2><button class="investigate-btn" id="ingest">Collect logs</button></div>
-    <div id="sources" class="sources"></div>
-    <form id="investigate-form">
-      <input class="search-input" id="new-target" placeholder="IPv4 or IPv6 address" aria-label="IP to investigate" required>
-      <button class="btn">Investigate IP →</button>
-    </form>
-  </section>
-  <section id="active">
-    <div class="section-head"><h2>Active Incidents</h2><span class="count" id="active-count">—</span></div>
-    <div class="toolbar"><input type="text" class="search-input" id="search-input" placeholder="Search by incident ID or description…" aria-label="Search incidents"><select class="sort-select" id="sort-select" aria-label="Sort incidents"><option value="risk">Sort: Highest risk</option><option value="recent">Sort: Most recent</option><option value="id">Sort: Incident ID</option></select></div>
-    <div class="incident-grid" id="incident-grid" aria-live="polite"></div><div class="empty-state" id="empty-state" style="display:none;">No incidents match your search.</div>
-  </section>
-  <section><div class="section-head"><h2>Recent security events</h2><input type="search" id="event-search" class="search-input" placeholder="Filter by user, host, event or IP" aria-label="Search security events"></div><ul class="log-list" id="recent"></ul></section>
-  <section id="resolved"><div class="section-head"><h2>Previously Investigated</h2><span class="count" id="resolved-count">0 resolved</span></div><ul class="log-list" id="resolved-list"><li><span class="evidence-placeholder">Loading…</span></li></ul></section>
-</main>
-<footer>CYBERFORGE · Human approval required before any response action</footer>
-<div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
-<script>
-function openIncident(incidentId){window.location.href=`incident.html?id=${incidentId}`}
-function toast(message,type='info'){const stack=document.getElementById('toast-stack');const el=document.createElement('div');el.className=`toast ${type}`;el.textContent=message;stack.appendChild(el);setTimeout(()=>el.remove(),3500)}
-const searchInput=document.getElementById('search-input'),sortSelect=document.getElementById('sort-select'),grid=document.getElementById('incident-grid'),emptyState=document.getElementById('empty-state'),activeCount=document.getElementById('active-count');
-function riskWeight(r){const n=Number(r);return Number.isFinite(n)?n:0}
-function refreshList(){const q=searchInput.value.trim().toLowerCase(),sort=sortSelect.value,cards=Array.from(grid.querySelectorAll('.tilt-card'));let visible=cards.filter(c=>{const hay=`${c.dataset.id} ${c.dataset.desc}`.toLowerCase(),match=hay.includes(q);c.style.display=match?'':'none';return match});const sorted=[...visible].sort((a,b)=>sort==='risk'?riskWeight(b.dataset.risk)-riskWeight(a.dataset.risk):sort==='recent'?Number(b.dataset.created)-Number(a.dataset.created):sort==='id'?a.dataset.id.localeCompare(b.dataset.id):0);sorted.forEach(c=>grid.appendChild(c));emptyState.style.display=visible.length===0?'block':'none';activeCount.textContent=`${visible.length} open`}
-function rebindControls(){refreshList();bindCardTilt();bindReticle()}
-searchInput.addEventListener('input',refreshList);sortSelect.addEventListener('change',refreshList);
-const isCoarse=window.matchMedia('(pointer: coarse)').matches,reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches,reticle=document.getElementById('reticle');
-function bindReticle(){if(isCoarse||!reticle)return;document.querySelectorAll('button,a,.tilt-card,input,select').forEach(el=>{if(el.dataset.reticleBound)return;el.dataset.reticleBound='true';el.addEventListener('mouseenter',()=>{reticle.classList.add('active');if(el.closest('.risk-high,.risk-critical'))reticle.classList.add('risk');else if(el.closest('.risk-low'))reticle.classList.add('ok')});el.addEventListener('mouseleave',()=>reticle.classList.remove('active','risk','ok'))})}
-if(!isCoarse){let mx=0,my=0,cx=0,cy=0;window.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY});function loop(){cx+=(mx-cx)*.22;cy+=(my-cy)*.22;reticle.style.transform=`translate(${cx}px,${cy}px)`;requestAnimationFrame(loop)}loop();bindReticle()}
-function bindCardTilt(){if(isCoarse||reduceMotion)return;grid.querySelectorAll('.tilt-card').forEach(card=>{if(card.dataset.tiltBound)return;card.dataset.tiltBound='true';card.addEventListener('mousemove',e=>{const r=card.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,rx=(y/r.height-.5)*-8,ry=(x/r.width-.5)*8;card.style.transform=`perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(6px)`});card.addEventListener('mouseleave',()=>{card.style.transform='perspective(900px) rotateX(0) rotateY(0) translateZ(0)'})})}
-bindCardTilt();
-const canvas=document.getElementById('emberCanvas'),ctx=canvas.getContext('2d');let w,h,embers=[];function resize(){w=canvas.width=window.innerWidth;h=canvas.height=window.innerHeight}resize();window.addEventListener('resize',resize);function makeEmber(){return{x:Math.random()*w,y:h+20,r:Math.random()*1.6+.4,sp:Math.random()*.5+.15,drift:(Math.random()-.5)*.4,a:Math.random()*.5+.2}}const count=reduceMotion?0:46;for(let i=0;i<count;i++)embers.push(makeEmber());function draw(){ctx.clearRect(0,0,w,h);embers.forEach(p=>{p.y-=p.sp;p.x+=p.drift;if(p.y<-20){Object.assign(p,makeEmber());p.y=h+10}ctx.beginPath();ctx.fillStyle=`rgba(255,138,61,${p.a})`;ctx.shadowColor='rgba(255,138,61,0.8)';ctx.shadowBlur=4;ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()});if(count>0)requestAnimationFrame(draw)}draw();
-</script>
-<script src="workspace.js"></script>
+    <section class="panel" id="cases">
+      <header class="panel-head">
+        <div class="tabs"><a href="#active" id="active-tab">Active incidents</a><a href="#resolved" id="resolved-tab">Resolved</a></div>
+        <div class="actions">
+          <label class="search"><span data-icon="search"></span><input id="search-input" type="search" aria-label="Search incidents" placeholder="Search incidents…"></label>
+          <select id="sort-select" aria-label="Sort incidents">
+            <option value="risk">Highest risk</option><option value="recent">Most recent</option><option value="id">Incident ID</option>
+          </select>
+        </div>
+      </header>
+      <div id="incident-grid"></div>
+    </section>
+
+    <section id="sources" hidden>
+      <div class="metrics" id="machine"></div>
+      <article class="panel"><header class="panel-head"><h2>Log sources</h2></header><div id="source-table"></div></article>
+      <article class="panel"><header class="panel-head"><h2>Observed hosts</h2><small>From recent events</small></header><div id="host-table"></div></article>
+    </section>
+
+    <dialog id="target" aria-labelledby="new-heading">
+      <form id="investigate-form">
+        <div class="panel-head"><h2 id="new-heading">Investigate IP</h2><button type="button" class="quiet square" data-close data-icon="close" aria-label="Close"></button></div>
+        <p>Review collected events for an IPv4 or IPv6 address.</p>
+        <label for="new-target">Source IP</label>
+        <input id="new-target" required autocomplete="off" placeholder="Enter IP address">
+        <p id="target-error" role="alert"></p>
+        <button class="primary" data-icon="investigate">Start investigation</button>
+      </form>
+    </dialog>
+    <dialog id="event" aria-labelledby="detail-heading">
+      <header class="panel-head"><h2 id="detail-heading">Event details</h2><button class="quiet square" data-close data-icon="close" aria-label="Close"></button></header>
+      <dl id="event-detail"></dl>
+      <button id="trace" class="primary" data-icon="investigate">Investigate IP</button>
+    </dialog>
+  </main>
 </body>
 </html>
