@@ -62,7 +62,7 @@
   <!-- tagline -->
   <text x="600" y="250" text-anchor="middle" font-family="Consolas, 'Courier New', monospace"
         font-size="18" fill="#8fa3b0" letter-spacing="3">
-    AUTONOMOUS&#160;AI&#160;SOC&#160;AGENT&#160;&#8226;&#160;BUILT&#160;ON&#160;TRUEFORGE
+    SECURITY INVESTIGATION &#8226; HUMAN-APPROVED RESPONSE
   </text>
 
   <!-- terminal-style caret -->

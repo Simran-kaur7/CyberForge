@@ -1,2 +1,0 @@
-"""CyberForge MCP server package."""
-

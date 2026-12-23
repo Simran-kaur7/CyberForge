@@ -1,202 +1,64 @@
-"""Tests for CyberForge MCP investigation tools."""
+"""Native service regressions for log search, activity, numeric checks and evidence."""
+import pytest
 
-import sys
-import json
-from pathlib import Path
+from app import db
+from app.services.logs import collect, parse, search
 
-# Add tools directory to path
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
-from mcp_server.tools.search_security_logs import search_security_logs
-from mcp_server.tools.check_system_activity import check_system_activity
-from mcp_server.tools.analyze_evidence import analyze_evidence
-from mcp_server.tools.block_ip import block_ip
+LINE = "2026-01-02T03:04:05Z web sshd[42]: Failed password for invalid user ann from 192.0.2.1 port 22"
 
 
-class TestSearchSecurityLogs:
-    def test_search_by_ip(self):
-        result = search_security_logs("10.0.0.25")
-        assert result["success"] is True
-        assert result["match_count"] > 0
-        assert result["failed_logins"] >= 20
-        assert result["successful_logins"] > 0
-
-    def test_search_empty_query_returns_all(self):
-        result = search_security_logs("")
-        assert result["success"] is True
-        assert result["match_count"] > 0
-
-    def test_search_no_matches(self):
-        result = search_security_logs("192.168.99.99")
-        assert result["success"] is True
-        assert result["match_count"] == 0
-        assert result["failed_logins"] == 0
+@pytest.mark.parametrize("text,kind,user,ip", [
+    (LINE, "login_failed", "ann", "192.0.2.1"),
+    (LINE.replace("Failed password", "Accepted publickey").replace("192.0.2.1","2001:db8::1"),
+     "login_success", "ann", "2001:db8::1"),
+    ("Aug  2 10:00:00 web sudo: ann : USER=root ; COMMAND=/bin/bash", "sudo_alert", "ann", None),
+    ("Aug  2 10:00:00 web sudo: ann : USER=root ; COMMAND=/bin/id", "sudo", "ann", None),
+    ("Aug  2 10:00:00 web sudo: ann : user NOT in sudoers", "sudo_alert", "ann", None),
+    ("Aug  2 10:00:00 web kernel: IN=eth0 OUT= SRC=192.0.2.1 DST=10.0.0.1 DPT=4444",
+     "network_alert", None, "192.0.2.1"),
+    ('Aug  2 10:00:00 web auditd: user=ann exe="/tmp/payload"', "process_alert", "ann", None),
+])
+def test_parse(text, kind, user, ip):
+    event = parse(text)
+    assert (event["event_type"], event["username"], event["source_ip"]) == (kind, user, ip)
+    assert event["timestamp"].endswith("+00:00")
+    assert "COMMAND=" not in str(event)
 
 
-class TestCheckSystemActivity:
-    def test_returns_processes(self):
-        result = check_system_activity()
-        assert result["success"] is True
-        assert result["process_count"] >= 3
-        assert result["suspicious_process_count"] >= 1
-        assert result["unusual_connection_count"] >= 1
-
-    def test_suspicious_process_detected(self):
-        result = check_system_activity()
-        assert len(result["suspicious_processes"]) > 0
-        assert "suspicious" in result["suspicious_processes"][0]["command"].lower()
-
-    def test_unusual_connections_detected(self):
-        result = check_system_activity()
-        assert len(result["unusual_connections"]) > 0
-        assert "port=4444" in result["unusual_connections"][0]
+@pytest.mark.parametrize("line", ["", "garbage", LINE.replace("192", "999"),
+                                  LINE.replace("192.0.2.1", "192.0.2.1.2"),
+                                  "Aug 24 10:00:00 web kernel: SRC=192.0.2.1 DPT=65536"])
+def test_malformed_evidence(line):
+    assert parse(line) is None
 
 
-class TestAnalyzeEvidence:
-    def test_returns_complete_findings(self):
-        result = analyze_evidence()
-        assert result["success"] is True
-        assert result["incident_id"] == "INC-1024"
-        assert result["source_ip"] == "10.0.0.25"
-        assert len(result["findings"]) >= 3
-
-    def test_risk_indicators_present(self):
-        result = analyze_evidence()
-        indicators = result["risk_indicators"]
-        assert indicators["failed_attempts"] >= 20
-        assert indicators["successful_suspicious_login"] is True
-        assert indicators["suspicious_process"] is True
-        assert indicators["unusual_connection"] is True
-
-    def test_target_matching_demo_ip(self):
-        """target_ip matching the demo IP should succeed."""
-        result = analyze_evidence(target_ip="10.0.0.25")
-        assert result["success"] is True
-        assert result["source_ip"] == "10.0.0.25"
-
-    def test_target_mismatch_rejected(self):
-        """target_ip different from demo IP should fail."""
-        result = analyze_evidence(target_ip="192.168.99.99")
-        assert result["success"] is False
-        assert "not available" in result["error"].lower() or "not for" in result["error"].lower()
-
-    def test_no_target_defaults_to_demo(self):
-        """No target_ip should default to demo behavior."""
-        result = analyze_evidence()
-        assert result["success"] is True
+def test_incremental_search_rotation_and_missing(tmp_path, monkeypatch):
+    path = tmp_path / "secure"
+    monkeypatch.setenv("CYBERFORGE_LOG_PATHS", f"{path},{tmp_path / 'missing'}")
+    path.write_bytes((LINE + "\n" + LINE[:20]).encode())
+    with db.transaction(True) as cx:
+        first, missing = collect(cx)
+        assert first["added"] == 1 and missing["state"] == "missing"
+    with db.transaction(True) as cx:
+        assert collect(cx)[0]["added"] == 0
+        path.write_bytes((LINE + "\n" + LINE.replace("Failed", "Accepted") + "\n").encode())
+        assert collect(cx)[0]["added"] == 1
+        path.rename(tmp_path / "old")
+        path.write_text(LINE + "\n")
+        assert collect(cx)[0]["added"] == 0
+        path.write_text(LINE.replace("ann", "bob") + "\n")
+        assert collect(cx)[0]["added"] == 1
+        assert len(search(cx, "ANN")) == 2
+        assert len(search(cx, "192.0.2.1")) == 3
+        assert search(cx, ".*") == []
 
 
-class TestAnalyzeEvidenceNumericValidation:
-    def _run(self, auth, activity):
-        from unittest.mock import patch
-
-        with patch(
-            "mcp_server.tools.analyze_evidence.search_security_logs",
-            return_value=auth,
-        ), patch(
-            "mcp_server.tools.analyze_evidence.check_system_activity",
-            return_value=activity,
-        ):
-            return analyze_evidence()
-
-    def test_failed_logins_malformed(self):
-        result = self._run(
-            {"success": True, "failed_logins": "bad", "successful_logins": 1, "match_count": 1},
-            {"success": True, "suspicious_process_count": 0, "unusual_connection_count": 0, "process_count": 1},
-        )
-        assert result["success"] is False
-
-    def test_successful_logins_none(self):
-        result = self._run(
-            {"success": True, "failed_logins": 1, "successful_logins": None, "match_count": 1},
-            {"success": True, "suspicious_process_count": 0, "unusual_connection_count": 0, "process_count": 1},
-        )
-        assert result["success"] is False
-
-    def test_suspicious_process_count_malformed(self):
-        result = self._run(
-            {"success": True, "failed_logins": 1, "successful_logins": 0, "match_count": 1},
-            {"success": True, "suspicious_process_count": "bad", "unusual_connection_count": 0, "process_count": 1},
-        )
-        assert result["success"] is False
-
-    def test_unusual_connection_count_mapping(self):
-        result = self._run(
-            {"success": True, "failed_logins": 1, "successful_logins": 0, "match_count": 1},
-            {"success": True, "suspicious_process_count": 0, "unusual_connection_count": {}, "process_count": 1},
-        )
-        assert result["success"] is False
-
-    def test_valid_integer_like_values(self):
-        result = self._run(
-            {"success": True, "failed_logins": "45", "successful_logins": "3", "match_count": 48},
-            {"success": True, "suspicious_process_count": "1", "unusual_connection_count": 2.0, "process_count": "3"},
-        )
-        assert result["success"] is True
-        assert result["risk_indicators"]["failed_attempts"] == 45
-
-
-class TestBlockIp:
-    def test_block_ip_success(self, tmp_path, monkeypatch):
-        # Use a temp file for firewall data
-        firewall_file = tmp_path / "firewall.json"
-        monkeypatch.setattr(
-            "mcp_server.tools.block_ip.FIREWALL_FILE", firewall_file
-        )
-        from mcp_server.tools.block_ip import block_ip as bip
-
-        result = bip("192.168.1.100")
-        assert result["success"] is True
-        assert result["mode"] == "SIMULATED"
-        assert result["ip"] == "192.168.1.100"
-
-    def test_block_ip_empty_address(self):
-        result = block_ip("")
-        assert result["success"] is False
-        assert "required" in result["error"].lower()
-
-
-def run_all():
-    """Run tests manually without pytest."""
-    passed = 0
-    failed = 0
-    errors = []
-
-    test_classes = [
-        TestSearchSecurityLogs,
-        TestCheckSystemActivity,
-        TestAnalyzeEvidence,
-        TestBlockIp,
-    ]
-
-    for cls in test_classes:
-        instance = cls()
-        methods = [m for m in dir(instance) if m.startswith("test_")]
-        for method_name in methods:
-            method = getattr(instance, method_name)
-            try:
-                # Skip tests requiring fixtures
-                if "monkeypatch" in method.__code__.co_varnames:
-                    print(f"  SKIP  {cls.__name__}.{method_name} (requires fixtures)")
-                    continue
-                method()
-                print(f"  PASS  {cls.__name__}.{method_name}")
-                passed += 1
-            except Exception as e:
-                print(f"  FAIL  {cls.__name__}.{method_name}: {e}")
-                failed += 1
-                errors.append(f"{cls.__name__}.{method_name}: {e}")
-
-    print(f"\n{'=' * 50}")
-    print(f"Results: {passed} passed, {failed} failed")
-    if errors:
-        print("\nFailures:")
-        for e in errors:
-            print(f"  - {e}")
-    return failed == 0
-
-
-if __name__ == "__main__":
-    success = run_all()
-    sys.exit(0 if success else 1)
+def test_sample_activity(monkeypatch):
+    monkeypatch.setenv("CYBERFORGE_SAMPLE", "1")
+    with db.transaction(True) as cx:
+        collect(cx)
+        assert len(search(cx, "login_failed")) == 45
+        assert len(search(cx, "login_success")) == 3
+        assert len(search(cx, "process_alert")) == 2
+        assert len(search(cx, "network_alert")) == 2
+        assert collect(cx)[0]["added"] == 0

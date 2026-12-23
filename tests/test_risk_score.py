@@ -18,7 +18,7 @@ class TestRiskScoring:
             "unusual_connection": True,
             "source_ip": "10.0.0.25",
         }
-        result = compute_risk_score(indicators)
+        result = compute_risk_score(indicators, ["10.0.0.25"])
         assert result["score"] == 100
         assert result["level"] == "CRITICAL"
 
@@ -78,7 +78,8 @@ class TestRiskScoring:
             "unusual_connection": False,
             "source_ip": "10.0.0.25",
         }
-        result = compute_risk_score(indicators)
+        assert compute_risk_score(indicators)["score"] == 20
+        result = compute_risk_score(indicators, ["10.0.0.25"])
         assert result["score"] == 30  # 20 (failed) + 10 (known bad)
         assert result["level"] == "MEDIUM"
 

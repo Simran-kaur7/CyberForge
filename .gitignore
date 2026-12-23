@@ -52,7 +52,9 @@ Desktop.ini
 .freebuff/
 # Runtime logs and locally generated evidence
 *.log
-!mcp_server/data/*.log
+!samples/*.log
+*.sqlite3*
+runtime/
 logs/
 audit_logs/
 evidence/

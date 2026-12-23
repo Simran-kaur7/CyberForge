@@ -1,2 +1,0 @@
-"""CyberForge MCP tools package."""
-

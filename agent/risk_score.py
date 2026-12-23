@@ -1,9 +1,7 @@
 """
 CyberForge Risk Scoring Engine
 
-Computes a numeric risk score from evidence indicators gathered by
-the MCP investigation tools. Designed to run in Code Mode as a
-sandbox subagent — receives merged findings, returns a score.
+Computes an explainable numeric score from correlated observations.
 
 Thresholds:
   0–29   LOW
@@ -39,13 +37,13 @@ def compute_risk_score(risk_indicators: dict, known_bad_ips: list[str] | None = 
 
     Args:
         risk_indicators: dict with boolean/numeric indicator values
-            from analyze_evidence output.
+            from the correlation service.
         known_bad_ips: optional list of IPs to check against.
 
     Returns:
         dict with score, level, and per-indicator breakdown.
     """
-    known_bad_ips = known_bad_ips or ["10.0.0.25"]
+    known_bad_ips = known_bad_ips or []
     breakdown = {}
     score = 0
 
@@ -90,6 +88,16 @@ def compute_risk_score(risk_indicators: dict, known_bad_ips: list[str] | None = 
         breakdown["known_bad_source"] = {"points": pts, "reason": f"Source IP {source_ip} is on known-bad list"}
     else:
         breakdown["known_bad_source"] = {"points": 0, "reason": "Source IP not on known-bad list"}
+
+    for key, points, reason in (
+        ("burst", 20, "At least five failed SSH logins within ten minutes"),
+        ("sudo_alert", 30, "Denied sudo or a privileged shell request"),
+        ("multiple_users", 15, "Three or more accounts targeted in one burst"),
+    ):
+        if risk_indicators.get(key):
+            breakdown[key] = {"points": points, "reason": reason}
+            score += points
+    score = min(score, 100)
 
     # Determine level
     level = "LOW"

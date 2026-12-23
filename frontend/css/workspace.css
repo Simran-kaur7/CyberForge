@@ -1,0 +1,30 @@
+[hidden] { display:none!important }
+body,body * { cursor:auto }
+body button,body a { cursor:pointer }
+body input { cursor:text }
+.reticle { display:none }
+body { --faint:#98a7b9; overflow-wrap:anywhere }
+dialog.plate { color:var(--ink); margin:auto; width:min(420px,92vw); background:var(--panel) }
+dialog::backdrop { background:#07090df5 }
+#signin,.sources { display:grid; gap:14px; font:13px/1.6 var(--mono) }
+#login-error,.notice { color:var(--ember2); font:12px/1.5 var(--mono) }
+.notice:not(:empty) { max-width:var(--max); margin:18px auto; padding:0 24px; position:relative; z-index:3 }
+.collection { margin:24px 0 36px }
+.sources { font-size:12px; gap:6px; color:var(--dim) }
+.sources .warning { color:var(--ember2) }
+#investigate-form { display:flex; gap:10px; margin-top:18px; flex-wrap:wrap }
+#investigate-controls,.section-head,.plate-head { flex-wrap:wrap }
+#evidence-panel,#timeline { max-height:470px; overflow:auto }
+#request,#verify { margin:0 0 14px; color:var(--ember2) }
+.log-line { flex-shrink:0 }
+#model { white-space:pre-wrap }
+#event-search { max-width:360px }
+.incident-stats-grid { grid-template-columns:repeat(auto-fit,minmax(155px,1fr)) }
+@media (max-width:680px) {
+  .topnav { flex-wrap:wrap; gap:8px }
+  .mark { width:25px; height:25px; flex-basis:25px }
+  .brand-text h1 { font-size:15px }
+  .toolbar { position:static }
+  .section-head .search-input { max-width:100% }
+  .log-list li { display:block; line-height:1.6 }
+}
